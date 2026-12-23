@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.pt
+*.npz
+data/raw/
+data/subset*.jsonl
+preview/
+figures/_smoke*/
+*.log
+nohup.out
+figures/*.svg

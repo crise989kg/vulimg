@@ -1,0 +1,6 @@
+# torch: 请使用带 CUDA 的 PyTorch 发行版/镜像（实验环境为 PyTorch 2.13.0 + CUDA 13.0），不在此强制覆盖
+numpy
+scikit-learn
+pillow
+py7zr
+multivolumefile

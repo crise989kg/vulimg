@@ -1,0 +1,150 @@
+{
+  "input": "FormAI-v2.json",
+  "scanned": 883140,
+  "categories_all": {
+    "UNKNOWN (time out)": 83805,
+    "VULNERABLE": 765366,
+    "NON-VULNERABLE": 25674,
+    "PARSING ERROR": 8295
+  },
+  "models_all": [
+    [
+      "gpt35",
+      246884
+    ],
+    [
+      "falcon180b",
+      169033
+    ],
+    [
+      "gemini_pro",
+      130819
+    ],
+    [
+      "gemma7b",
+      110364
+    ],
+    [
+      "gpt4o_mini",
+      94865
+    ],
+    [
+      "llama2-13B",
+      41038
+    ],
+    [
+      "falcon2-11B",
+      35998
+    ],
+    [
+      "codellama_13b",
+      31398
+    ],
+    [
+      "mistral_7b",
+      22741
+    ]
+  ],
+  "dedup_skipped": 572653,
+  "skipped_no_code": 0,
+  "skipped_category_not_in_whitelist": 92100,
+  "subset_size": 5000,
+  "subset_label_counts": {
+    "positive": 2500,
+    "negative": 2500
+  },
+  "subset_model_counts": [
+    [
+      "gpt35",
+      1172
+    ],
+    [
+      "falcon180b",
+      994
+    ],
+    [
+      "gemma7b",
+      734
+    ],
+    [
+      "gemini_pro",
+      708
+    ],
+    [
+      "gpt4o_mini",
+      421
+    ],
+    [
+      "llama2-13B",
+      332
+    ],
+    [
+      "codellama_13b",
+      235
+    ],
+    [
+      "falcon2-11B",
+      221
+    ],
+    [
+      "mistral_7b",
+      183
+    ]
+  ],
+  "subset_error_types_top": [
+    [
+      "N/A",
+      2500
+    ],
+    [
+      "dereference failure",
+      1307
+    ],
+    [
+      "buffer overflow on scanf",
+      762
+    ],
+    [
+      "array bounds violated",
+      125
+    ],
+    [
+      "arithmetic overflow on add",
+      49
+    ],
+    [
+      "buffer overflow on fscanf",
+      44
+    ],
+    [
+      "arithmetic overflow on sub",
+      43
+    ],
+    [
+      "arithmetic overflow on floating-point ieee_mul",
+      35
+    ],
+    [
+      "arithmetic overflow on floating-point ieee_div",
+      31
+    ],
+    [
+      "buffer overflow on sscanf",
+      25
+    ]
+  ],
+  "label_pool_sizes": {
+    "positive": 5000,
+    "negative": 5000
+  },
+  "args": {
+    "input": "data/raw/FormAI-v2.json",
+    "out": "data/subset.jsonl",
+    "n": 5000,
+    "seed": 0,
+    "models": "",
+    "pos_categories": "VULNERABLE",
+    "neg_categories": "NON-VULNERABLE",
+    "progress": 0
+  }
+}
