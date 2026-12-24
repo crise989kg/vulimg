@@ -1,0 +1,29 @@
+{
+  "height": 128,
+  "width": 128,
+  "perturb": false,
+  "train": {
+    "n": 3526,
+    "positive": 1757,
+    "truncated": 76,
+    "truncation_rate": 0.021554169030062395
+  },
+  "val": {
+    "n": 752,
+    "positive": 372,
+    "truncated": 17,
+    "truncation_rate": 0.022606382978723406
+  },
+  "test": {
+    "n": 722,
+    "positive": 371,
+    "truncated": 13,
+    "truncation_rate": 0.018005540166204988
+  },
+  "overall": {
+    "n": 5000,
+    "positive": 2500,
+    "truncated": 106,
+    "truncation_rate": 0.0212
+  }
+}

@@ -35,11 +35,13 @@
 | `abl_c1c3`：C1+C3 | 0.8403±0.0189 | 0.8336±0.0192 | 0.8616±0.0378 | **0.8470**（CNN 最高 F1） | 0.9076±0.0083 |
 | `ours_c1c2c3`：三通道 CNN（本文） | 0.8107±0.0239 | 0.7881±0.0769 | 0.8814±0.0755 | 0.8275±0.0066 | 0.9046±0.0061 |
 
+图像截断统计见 `data/images_stats.json`。每行按 128 个字符折行，累计超过 128 行时保留前 128 行。共 106/5,000 个程序被截断（2.12%），训练、验证和测试集分别为 76/3,526、17/752 和 13/722。可在抽样后执行 `python render.py --subset data/subset.jsonl --out data/images.npz` 重新生成统计，无需训练模型。
+
 补充结果：
 - **改进效果**：三通道 CNN 相对自研单通道 C1 基线 F1 提高 **10.50 个百分点**（相对 +14.53%），AUC 提高 **0.0681**，F1 种子间标准差缩小 **92.1%**。在相同网络上，给 C1 加入 C3 带来的平均 F1 增幅大于加入 C2。
 - **双通道与三通道的权衡**：从 C1+C3 到 C1+C2+C3，平均召回率由 0.8616 升至 0.8814，平均精确率由 0.8336 降至 0.7881。每次测试有 371 个正例和 351 个负例，平均漏报从 51.3 减至 44.0，平均误报从 64.0 增至 92.7。平均 F1 降低 1.95 个百分点，F1 样本标准差从 0.0198 减至 0.0066。仅观察了 3 个训练种子，各次的召回率变化方向并不一致。
 - **文本基线**：TF-IDF+LinearSVC 的 F1 为 0.9026，高于全部 CNN 配置。一种可能的解释是 C1 将普通标识符统一量化，字符 n-gram 仍能保留局部拼写信息。现有对比未单独控制这一因素。
-- **排版扰动**（去注释基础上 Allman→K&R 合并独立花括号行）：单通道 C1 的 F1 平均下降 **2.52** 个百分点，三通道平均下降 **1.55** 个百分点；TF-IDF 基本不变（见 `perturb_summary.csv` 与 `tfidf_extra.json`）。
+- **排版扰动**（去注释、去空行后将指定花括号行并入上一行）：单通道 C1 的 F1 平均下降 **2.52** 个百分点，三通道平均下降 **1.55** 个百分点。按未舍入的逐种子数据计算，平均降幅相差 **0.96** 个百分点。TF-IDF 基本不变（见 `perturb_summary.csv` 与 `tfidf_extra.json`）。
 - **特征可分性**：原始像素 Fisher 判别比约 0.008–0.011（`raw_fdr.json`）；种子 0 对应的 128 维池化特征 Fisher 判别比由单通道 0.4152 提升到三通道 0.7385（+77.8%，`feature_projection.json`）。
 - **跨模型泛化**：仅用 `gpt35`+`falcon180b` 训练（训练 1,514 / 验证 322），在完全留出的 `gemma7b`（734 个样本）上 F1=0.6861、AUC=0.7937（`gen_holdout_gemma7b.json`）；低于同分布 `gemma7b` 测试子集的 0.8311（同时伴随训练样本量缩减，论文 5.5 节已做区分说明）。
 
@@ -55,7 +57,7 @@
 | 5.3 节特征可分性与图 5 | `results/raw_fdr.json`、`results/feature_projection.json` |
 | 5.4 节排版扰动与图 6(a) | `results/perturb_summary.csv`、`results/tfidf_extra.json` |
 | 5.5 节跨模型泛化、图 6(b) 与表 5 | `results/gen_holdout_gemma7b.json`、`results/tfidf_extra.json`、各 `cnn_*.json` 中的 `per_model_test` |
-| 4.1 节数据清洗与类别/模型统计 | `data/subset_stats.json` |
+| 4.1–4.2 节数据清洗、来源及图像截断统计 | `data/images_stats.json`、`data/subset_stats.json` |
 | 论文全部统计与矢量图 | `python make_all_figs.py figures`（直接读取仓库内 `results/` 和 `data/subset_stats.json` 生成 `paper_numbers.json` 与图，无需重跑训练） |
 
 为兼容原有链接，`figures/` 下图 1 至图 6 的文件名依次为 `fig1_encoding_scheme`、`architecture`、`confusion_matrix`、`fig2_main_ablation`、`fig3_feature_projection`、`fig4_robust_generalization`。

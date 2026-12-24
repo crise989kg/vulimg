@@ -100,7 +100,7 @@ def normalize_lines(code, perturb=False):
     lines = [ln.rstrip() for ln in code.split("\n")]
     lines = [ln for ln in lines if ln.strip()]
     if perturb:
-        # Allman -> K&R style: glue brace-only lines onto the previous line
+        # Join selected brace lines to the preceding line for the layout perturbation.
         merged = []
         for ln in lines:
             s = ln.strip()
@@ -209,6 +209,19 @@ def build_dataset(subset, out, H=128, W=128, perturb=False, limit=0, quiet=False
     np.savez_compressed(out, imgs=imgs, labels=labels, trunc=trunc, rows=rows_count,
                         ids=np.array(ids), models=np.array(models),
                         H=np.int32(H), W=np.int32(W), perturb=np.int8(int(perturb)))
+    # Record aggregate counts only. Wrapping happens before height truncation.
+    from datasplit import split_ids
+    split = np.asarray(split_ids(ids))
+    stats = {"height": H, "width": W, "perturb": bool(perturb)}
+    for i, name in enumerate(("train", "val", "test", "overall")):
+        mask = split == i if i < 3 else np.ones(N, dtype=bool)
+        n = int(mask.sum())
+        count = int(trunc[mask].sum())
+        stats[name] = {"n": n, "positive": int(labels[mask].sum()),
+                       "truncated": count, "truncation_rate": count / n if n else None}
+    with open(os.path.splitext(out)[0] + "_stats.json", "w", encoding="utf-8") as f:
+        json.dump(stats, f, indent=2)
+        f.write("\n")
     print("saved %s : N=%d shape=%s  trunc_rate=%.3f  mean_rows=%.1f  file=%.1f MB" % (
         out, N, (N, 3, H, W), float(trunc.mean()) if N else 0.0,
         float(rows_count.mean()) if N else 0.0, os.path.getsize(out) / 1e6), flush=True)
