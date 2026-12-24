@@ -12,7 +12,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-plt.rcParams["font.sans-serif"] = ["SimHei", "Microsoft YaHei"]
+plt.rcParams["font.sans-serif"] = ["SimHei", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans CJK JP", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["pdf.fonttype"] = 42
 plt.rcParams["ps.fonttype"] = 42
@@ -200,6 +200,104 @@ def fig_robust_gen(rstats, gen_test, in_dist_gemma, tf_extra, out_dir):
     save_all(fig, out_dir, "fig4_robust_generalization")
 
 
+def fig_architecture(out_dir):
+    """Three aligned channels feed a residual classifier. Thin dashed lines denote analysis."""
+    from matplotlib.patches import Rectangle, FancyArrowPatch
+    fig = plt.figure(figsize=(8, 3.3))
+    ax = fig.add_axes([0, 0, 1, 1], xlim=(0, 576), ylim=(238, 0))
+    ax.axis("off")
+
+    def txt(x, y, label, size=10, **kw):
+        ax.text(x, y, label, ha="center", va="center", fontsize=size, **kw)
+
+    def box(x, y, w, h, label, sub=None, shade="1"):
+        ax.add_patch(Rectangle((x, y), w, h, facecolor=shade, edgecolor="0.15", lw=.85))
+        txt(x+w/2, y+h/2-(7 if sub else 0), label, 10.5)
+        if sub:
+            txt(x+w/2, y+h/2+7, sub, 9.5)
+
+    def arrow(x1, y1, x2, y2, dashed=False):
+        ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2), arrowstyle="-|>", lw=1,
+                                    linestyle="--" if dashed else "-", color=".12",
+                                    shrinkA=0, shrinkB=.5, mutation_scale=8))
+
+    def path(*points):
+        ax.plot(*zip(*points), lw=.9, color=".12")
+
+    box(3, 25, 74, 38, "C 源程序", "由 LLM 生成")
+    arrow(77, 44, 92, 44)
+    box(92, 25, 92, 38, "源码归一化", "去注释与空行")
+    path((184, 44), (196, 44))
+    path((196, 13), (196, 75))
+    for i, name in enumerate(("词法强度", "花括号深度", "敏感 API 先验")):
+        y = 13 + 31*i
+        arrow(196, y, 211, y)
+        box(211, y-11, 114, 22, "$C_%d$   %s" % (i+1, name))
+        path((325, y), (338, y))
+    path((338, 13), (338, 75))
+    arrow(338, 44, 353, 44)
+    box(353, 25, 102, 38, "对齐与通道掩码", "3 × 128 × 128", ".92")
+    arrow(455, 44, 473, 44)
+    box(473, 25, 100, 38, "3 × 3 卷积", "32 × 64 × 64", ".92")
+    path((523, 63), (523, 98), (53, 98))
+    arrow(53, 98, 53, 113)
+    for i, (name, shape) in enumerate((("残差组 1", "32 × 64 × 64"), ("残差组 2", "64 × 32 × 32"),
+                                        ("残差组 3", "128 × 16 × 16"))):
+        x = 3 + i*116
+        box(x, 113, 100, 39, name+" × 2 块", shape, ".92")
+        arrow(x+100, 132.5, x+116, 132.5)
+    box(351, 113, 104, 39, "全局平均池化", "128 维特征", ".92")
+    arrow(455, 132.5, 473, 132.5)
+    box(473, 113, 100, 39, "Dropout + 全连接", "128 → 1")
+    arrow(523, 152, 523, 185)
+    box(473, 185, 100, 39, "Sigmoid", "分类阈值 0.5")
+    arrow(473, 204.5, 455, 204.5)
+    box(351, 185, 104, 39, "含漏洞 / 无漏洞", "程序级预测", ".84")
+    ax.plot([403, 403, 267], [152, 168, 168], lw=.9, color=".12", linestyle="--")
+    arrow(267, 168, 267, 185, True)
+    box(201, 185, 132, 39, "特征可分性分析", "Fisher 比、PCA、t-SNE")
+    txt(94, 194, "残差块内的捷径连接", 10)
+    txt(94, 214, r"$x \longmapsto \mathrm{ReLU}(F(x)+P(x))$", 11)
+    save_all(fig, out_dir, "architecture")
+
+
+def fig_confusion(stats, text, out_dir):
+    """Use one scale across all panels, showing actual counts and row-wise rates."""
+    from matplotlib.patches import Rectangle
+    fig = plt.figure(figsize=(8, 2.14))
+    ax = fig.add_axes([0, 0, 1, 1], xlim=(0, 576), ylim=(154, 0))
+    ax.axis("off")
+    def label(x, y, s, size=10, color="black"):
+        ax.text(x, y, s, ha="center", va="center", fontsize=size, color=color)
+
+    label(24, 32, "预测 →")
+    label(24, 13, "真实 ↓")
+    label(24, 66, "含漏洞")
+    label(24, 119, "无漏洞")
+    panels = [("100", "(a)  单通道"), ("101", "(b)  词法 + 风险"),
+              ("111", "(c)  三通道"), ("tfidf", "(d)  文本基线")]
+    for i, (mask, title) in enumerate(panels):
+        x = 50 + 133*i
+        cm = text if mask == "tfidf" else stats[mask]["cm_mean"]
+        label(x+61, 12, title, 11)
+        for j, name in enumerate(("含漏洞", "无漏洞")):
+            label(x+30.5+61*j, 32, name)
+        for row, keys in enumerate((("tp", "fn"), ("fp", "tn"))):
+            total = sum(cm[k] for k in keys)
+            for col, k in enumerate(keys):
+                a, b = x+61*col, 40+53*row
+                v = cm[k]
+                rate = v/total
+                shade = 1-.88*rate
+                ax.add_patch(Rectangle((a, b), 61, 53, facecolor=str(shade), lw=.6, edgecolor=".35"))
+                ink = "white" if shade < .52 else "black"
+                label(a+30.5, b+19, f"{v:.1f}" if i < 3 else str(v), 13.5, ink)
+                label(a+30.5, b+36, f"{rate:.1%}", 10, ink)
+    save_all(fig, out_dir, "confusion_matrix")
+
+
+
+
 def main():
     out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "figures")
     groups, gen, tfidf, tf_extra, raw_fdr, sub_stats, proj = load_all()
@@ -262,6 +360,8 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     json.dump(nums, open(os.path.join(out_dir, "paper_numbers.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=2)
+    fig_architecture(out_dir)
+    fig_confusion(stats, tf_extra["raw_source"], out_dir)
     fig_encoding(out_dir)
     fig_main_ablation(stats, out_dir)
     fig_projections(proj, out_dir)

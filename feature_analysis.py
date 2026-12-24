@@ -15,7 +15,7 @@ import numpy as np
 
 
 def fisher_ratio(F, y):
-    """trace(S_b) / trace(S_w) after global standardization."""
+    """trace(S_b) / trace(S_w) on the input features, before projection."""
     F = F.astype(np.float64)
     mu = F.mean(axis=0, keepdims=True)
     sb, sw = 0.0, 0.0
@@ -40,7 +40,7 @@ def compute(ckpt_path, images_path, out_path, channels=None, batch_size=128):
     from model import CodeImageNet
     from train import subset_indices, to_tensor
 
-    ck = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    ck = torch.load(ckpt_path, map_location="cpu", weights_only=True)
     a = ck["args"]
     ch = channels or ck.get("channels") or a["channels"]
     model = CodeImageNet(in_ch=3,
@@ -69,14 +69,49 @@ def compute(ckpt_path, images_path, out_path, channels=None, batch_size=128):
     print("FEATURES", json.dumps(stat))
 
 
-def plot(paths, tags, out_dir, perplexity=30.0, seed=0):
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+def project(F, perplexity=30.0, seed=0):
     from sklearn.decomposition import PCA
     from sklearn.manifold import TSNE
     from sklearn.preprocessing import StandardScaler
 
+    X = StandardScaler().fit_transform(F)
+    pca = PCA(n_components=2, random_state=seed).fit(X)
+    perp = min(float(perplexity), max(1.0, (len(X) - 1) / 3.0))
+    Z = TSNE(n_components=2, init="pca", perplexity=perp, random_state=seed,
+             max_iter=1000).fit_transform(X)
+    return pca.transform(X), Z, pca.explained_variance_ratio_
+
+
+def export_projections(folder):
+    """Rebuild the paper's projection data from the two seed-0 feature files."""
+    from pathlib import Path
+    folder = Path(folder)
+    projections = {}
+    for ch in ("100", "111"):
+        key = "feat_" + ch
+        with np.load(folder / (key + ".npz"), allow_pickle=False) as data:
+            F, y, ids = data["F"], data["y"], data["ids"]
+        if ch == "100":
+            ref_ids, ref_y = ids, y
+        elif not (np.array_equal(ids, ref_ids) and np.array_equal(y, ref_y)):
+            raise ValueError("Feature files have different test sets or ordering")
+        pca, tsne, ratios = project(F)
+        projections[key] = {
+            "fdr": fisher_ratio(F, y),
+            "pca_var_ratio": ratios.tolist(), "y": y.tolist(),
+            "pca_xy": pca.tolist(), "tsne_xy": tsne.tolist(),
+        }
+    path = folder / "feature_projection.json"
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"projections": projections}, allow_nan=False), encoding="utf-8")
+    tmp.replace(path)
+    print("wrote", path)
+
+
+def plot(paths, tags, out_dir, perplexity=30.0, seed=0):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
     plt.rcParams["font.sans-serif"] = ["SimHei", "Microsoft YaHei"]
     plt.rcParams["axes.unicode_minus"] = False
 
@@ -84,13 +119,7 @@ def plot(paths, tags, out_dir, perplexity=30.0, seed=0):
     for p, tag in zip(paths, tags):
         d = np.load(p, allow_pickle=False)
         F, y = d["F"], d["y"]
-        X = StandardScaler().fit_transform(F)
-        pca = PCA(n_components=2).fit(X)
-        Z_pca = pca.transform(X)
-        perp = max(5.0, min(float(perplexity), max(5.0, (len(X) - 1) / 3.0)))
-        Z_tsne = TSNE(n_components=2, init="pca", perplexity=perp, random_state=seed,
-                      max_iter=1000).fit_transform(X)
-
+        Z_pca, Z_tsne, _ = project(F, perplexity, seed)
         fig, axes = plt.subplots(1, 2, figsize=(9, 4), dpi=150)
         for ax, Z, title in ((axes[0], Z_pca, "PCA 降维"), (axes[1], Z_tsne, "t-SNE 降维")):
             for c, col, lab in ((0, "#4C78A8", "无漏洞样本"), (1, "#E45756", "含漏洞样本")):
@@ -118,6 +147,7 @@ def main():
     ap.add_argument("--images", default="data/images.npz")
     ap.add_argument("--channels", default="")
     ap.add_argument("--out")
+    ap.add_argument("--export-projections", metavar="RESULTS_DIR")
     ap.add_argument("--plot", nargs="+")
     ap.add_argument("--tags", nargs="+")
     ap.add_argument("--out-dir", default="figures")
@@ -126,6 +156,8 @@ def main():
         if not args.ckpt or not args.out:
             raise SystemExit("--compute needs --ckpt and --out")
         compute(args.ckpt, args.images, args.out, args.channels or None)
+    elif args.export_projections:
+        export_projections(args.export_projections)
     elif args.plot:
         tags = args.tags if args.tags else [os.path.splitext(os.path.basename(p))[0] for p in args.plot]
         plot(args.plot, tags, args.out_dir)

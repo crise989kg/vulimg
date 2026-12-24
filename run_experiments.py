@@ -118,6 +118,43 @@ def pick_generalization_split(npz_path):
     return top3[0], top3[1], top3[2]
 
 
+def reusable_run(folder, rid, epochs, *, perturb=False, sources=None):
+    """Only resume a complete run from the same experiment configuration."""
+    from pathlib import Path
+    import pickle
+
+    folder = Path(folder)
+    try:
+        result = json.loads((folder / (rid + ".json")).read_text(encoding="utf-8"))
+        if result["run_id"] != rid or not all(k in result["test"] for k in ("f1", "auc", "n")):
+            return False
+        if rid == "tfidf_svm":
+            return result["kind"] == "tfidf"
+        cfg = result["config"]
+        if cfg["epochs"] != epochs or (perturb and not result.get("perturb")):
+            return False
+        if sources and (cfg["train_models"], cfg["test_models"]) != sources:
+            return False
+        if sources:
+            if result["channels"] != "111" or result["seed"] != 0:
+                return False
+        elif rid != "cnn_%s_s%d" % (result["channels"], result["seed"]):
+            return False
+        path = folder / (rid + ".pt")
+        if not path.is_file() or path.stat().st_size == 0:
+            return False
+        import torch
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+        args = checkpoint["args"]
+        if (args.get("train_models", ""), args.get("test_models", "")) != (sources or ("", "")):
+            return False
+        return (bool(checkpoint["state_dict"]) and checkpoint["channels"] == result["channels"]
+                and args["epochs"] == epochs and args["seed"] == result["seed"]
+                and args["run_id"] == rid)
+    except (OSError, KeyError, ValueError, TypeError, RuntimeError, EOFError, pickle.UnpicklingError):
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", default="0,1,2")
@@ -131,8 +168,9 @@ def main():
     args = ap.parse_args()
     seeds = [int(s) for s in args.seeds.split(",") if s.strip() != ""]
 
-    def todo(rid):
-        return not (args.skip_existing and os.path.exists(os.path.join(HERE, "results", rid + ".json")))
+    def todo(rid, **options):
+        return not (args.skip_existing and reusable_run(
+            os.path.join(HERE, "results"), rid, args.epochs, **options))
 
     if not args.summarize_only:
         if not os.path.exists(os.path.join(HERE, args.subset)):
@@ -145,14 +183,15 @@ def main():
         for mask, _ in plan:
             for s in seeds:
                 rid = "cnn_%s_s%d" % (mask, s)
-                if not todo(rid):
+                perturb = mask in ("111", "100") and os.path.isfile(os.path.join(HERE, args.perturb))
+                if not todo(rid, perturb=perturb):
                     continue
                 cmd = [args.python, "train.py", "--images", args.images, "--channels", mask,
                        "--seed", str(s), "--epochs", str(args.epochs),
                        "--run-id", rid,
                        "--out", os.path.join("results", rid + ".json"),
                        "--ckpt", os.path.join("results", rid + ".pt")]
-                if mask in ("111", "100") and os.path.exists(os.path.join(HERE, args.perturb)):
+                if perturb:
                     cmd += ["--eval-images", args.perturb]
                 run(cmd)
 
@@ -160,7 +199,7 @@ def main():
         if split:
             a, b, c = split
             rid = "gen_holdout_" + c
-            if todo(rid):
+            if todo(rid, sources=(a + "," + b, c)):
                 run([args.python, "train.py", "--images", args.images, "--channels", "111",
                      "--seed", "0", "--epochs", str(args.epochs), "--run-id", rid,
                      "--train-models", "%s,%s" % (a, b), "--test-models", c,
